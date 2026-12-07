@@ -1,0 +1,108 @@
+# CivicPulse settings.
+# Status tags used throughout this file and the docs:
+#   CONFIRMED = stated in BRD v1.0 (LV/DEL/BRD/2026-121)
+#   PROPOSED  = a technical choice made by the project team, awaiting review
+#   OPEN      = an unresolved client decision; no value is assumed
+
+paths:                       # relative to the project root unless absolute
+  input_dir: data/raw
+  staging_dir: data/staging
+  processed_dir: data/processed
+  reports_dir: reports
+  sql_dir: sql
+  database_file: data/processed/civicpulse.duckdb
+  log_dir: logs
+
+ingestion:
+  # File names must end in YYYY_MM.csv; the month is taken from the name. [PROPOSED]
+  filename_month_regex: '(?P<year>\d{4})_(?P<month>\d{2})\.csv$'
+  targets_filename: KJSL_complaints_targets.csv
+  encodings: [utf-8-sig, cp1252, latin-1]   # tried in order; UTF-16 is detected by BOM
+  delimiters: [",", ";", "\t", "|"]
+  # Columns the loader needs. RESOLVED_DT is optional (BRD s8: present from April 2026 only).
+  required_columns: [COMP_NO, REG_DT, CLOSE_DT, COMP_TYPE, ZONE, STATUS, SOURCE, LOCALITY]
+  optional_columns: [RESOLVED_DT]
+  # Personal data (BRD Annexure A.3). Dropped at the ingestion boundary, never stored.
+  pii_columns: [CONSUMER, MOBILE]
+  # Formats observed in the client files (BRD s8, Annexure B). Tried in order, strictly.
+  date_formats:
+    - "%d-%m-%Y %H:%M"
+    - "%d/%m/%y %I:%M %p"
+    - "%Y-%m-%dT%H:%M:%S"
+
+validation:
+  comp_no_pattern: '^KJ\d{6}$'          # [PROPOSED] derived from observed identifiers
+  required_values: [COMP_NO, REG_DT, COMP_TYPE, STATUS, SOURCE]
+  valid_statuses: [OPEN, IN PROGRESS, RESOLVED, CLOSED]   # [PROPOSED] from observed values
+  valid_sources: [APP, PHONE, ZONE OFFICE, CM HELPLINE]   # [PROPOSED] from observed values
+  unallocated_zone: UNALLOCATED          # [CONFIRMED] BRD s11 rule 5
+  # File-level timestamp sanity check. BRD s3: app/helpline complaints are keyed in by 9 am.
+  expected_peak_hour: 9                  # [PROPOSED]
+  peak_hour_tolerance: 1                 # hours
+  peak_hour_min_rows: 50
+
+# [PROPOSED] Canonical zones. 7A/7B appear from April 2026; see client question A-Z7.
+zones:
+  - { key: "ZONE 1",  number: 1 }
+  - { key: "ZONE 2",  number: 2 }
+  - { key: "ZONE 3",  number: 3 }
+  - { key: "ZONE 4",  number: 4 }
+  - { key: "ZONE 5",  number: 5 }
+  - { key: "ZONE 6",  number: 6 }
+  - { key: "ZONE 7",  number: 7 }
+  - { key: "ZONE 7A", number: 7, reporting_zone: "ZONE 7" }
+  - { key: "ZONE 7B", number: 7, reporting_zone: "ZONE 7" }
+  - { key: "ZONE 8",  number: 8 }
+  - { key: "ZONE 9",  number: 9 }
+  - { key: "ZONE 10", number: 10 }
+  - { key: "ZONE 11", number: 11 }
+  - { key: "ZONE 12", number: 12 }
+
+# [PROPOSED] Spelling variants -> canonical category. Matching ignores case, repeated
+# spaces and a trailing full stop. Every variant mapping is logged as a correction.
+# measure_scope: how rows of this category are treated by business measures.
+categories:
+  LEAKAGE:
+    aliases: ["LEAKAGE", "LEAK", "LEAKAGE - MAIN LINE"]
+  NO WATER:
+    aliases: ["NO WATER", "NO WATER SUPPLY", "NO SUPPLY"]
+  LOW PRESSURE:
+    aliases: ["LOW PRESSURE", "LOW PR"]
+  SEWER OVERFLOW:
+    aliases: ["SEWER OVERFLOW", "SEWERAGE OVERFLOW", "CHAMBER OVERFLOW"]
+  CONTAMINATED WATER:
+    aliases: ["CONTAMINATED WATER"]
+  METER FAULT:
+    aliases: ["METER FAULT"]
+  TANKER REQUEST:             # OPEN: BRD open point 5. Kept in scope, own category, until decided.
+    aliases: ["TANKER REQUEST"]
+  BILLING:                    # [CONFIRMED] BRD s11 rule 4: excluded from every measure
+    aliases: ["BILLING"]
+    measure_scope: EXCLUDED_BILLING
+  TEST:                       # [CONFIRMED] BRD s11 rule 6: not a complaint
+    aliases: ["TEST"]
+    measure_scope: EXCLUDED_TEST
+
+# Business rules. Only CONFIRMED rules are applied by code in Release 1.0 Week 1.
+# No SLA metric is computed until every OPEN item below is closed by the client.
+business_rules:
+  registration_month_rule:    { status: CONFIRMED, ref: "BRD s11.1", value: "month of REG_DT" }
+  clock_start:                { status: CONFIRMED, ref: "BRD s11.2", value: "registration" }
+  clock_end_event:            { status: OPEN, ref: "BRD open point 1", value: null,
+                                options: [RESOLVED_DT, CLOSE_DT] }
+  working_hours:              { status: CONFIRMED, ref: "BRD s11.3", start: "10:00",
+                                end: "17:30", days: [MON, TUE, WED, THU, FRI, SAT] }
+  clock_24h_categories:       { status: CONFIRMED, ref: "BRD R19",
+                                value: [SEWER OVERFLOW, NO WATER] }
+  clock_24h_contaminated:     { status: OPEN, ref: "targets file lists CONTAMINATED WATER as 24X7; BRD R19 does not",
+                                value: null }
+  public_holidays:            { status: OPEN, ref: "BRD R21, s14 (list due 28 Nov)", value: null }
+  reopened_complaints:        { status: CONFIRMED_PARTIAL, ref: "BRD s11.9",
+                                value: "keep original registration time; how a reopening is detected is OPEN" }
+  incident_window_hours:      { status: CONFIRMED, ref: "BRD R15", value: 6,
+                                algorithm: "OPEN (gap between consecutive complaints vs window from first)" }
+  incident_resolved_when:     { status: OPEN, ref: "BRD open point 2", value: null }
+  percentage_decimals:        { status: CONFIRMED, ref: "BRD s11.8", value: 1 }
+  regulator_return_decimals:  { status: CONFIRMED, ref: "BRD s11.8", value: 0 }
+  sla_metrics_enabled:        { status: PROPOSED, value: false,
+                                note: "Stays false until clock end, holidays, reopening and targets are confirmed" }
