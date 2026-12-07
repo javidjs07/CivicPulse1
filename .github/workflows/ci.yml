@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+      - name: Pytest
+        run: pytest --cov=civicpulse --cov-report=term-missing
+
+      - name: Smoke test the one-command pipeline on synthetic data
+        run: python -m civicpulse.cli run --input tests/fixtures/demo --db "$RUNNER_TEMP/ci.duckdb"
+
+      - name: Confirm no client data or secrets are tracked
+        run: |
+          if git ls-files | grep -E '^data/(raw|staging|processed)/[^.]|\.duckdb$|\.parquet$|^\.env$'; then
+            echo "::error::Confidential or generated files are tracked by git"; exit 1
+          fi
