@@ -1,0 +1,45 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Secrets (never commit) ----
+.env
+.env.*
+!.env.example
+
+# ---- CONFIDENTIAL CLIENT DATA: this repository is PUBLIC ----
+data/raw/*
+!data/raw/.gitkeep
+data/staging/*
+!data/staging/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+reports/*
+!reports/.gitkeep
+logs/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.zip
+*.xls
+*.xlsx
+*.pdf
+*.csv
+# Only synthetic fixtures may be tracked
+!tests/fixtures/*.csv
+!tests/fixtures/demo/*.csv
+
+# ---- Editors / OS ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

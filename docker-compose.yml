@@ -1,0 +1,31 @@
+# Local execution. Client files stay on YOUR machine in ./data/raw (git-ignored); nothing is
+# baked into the image.
+#   docker compose build
+#   docker compose run --rm civicpulse run          # process ./data/raw
+#   docker compose run --rm demo                    # synthetic demo data, no client files needed
+services:
+  civicpulse:
+    build: .
+    image: civicpulse:0.1.0
+    # On Linux, if bind-mounted folders are not writable, uncomment to match your user:
+    # user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+      - ./config:/app/config:ro
+    environment:
+      CIVICPULSE_LOG_LEVEL: ${CIVICPULSE_LOG_LEVEL:-INFO}
+
+  demo:
+    extends:
+      service: civicpulse
+    volumes:
+      - ./tests/fixtures:/app/tests/fixtures:ro
+      - civicpulse-demo-data:/app/data
+      - civicpulse-demo-reports:/app/reports
+    command: ["run", "--input", "tests/fixtures/demo"]
+
+volumes:
+  civicpulse-demo-data:
+  civicpulse-demo-reports:

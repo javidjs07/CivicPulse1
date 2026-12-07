@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "civicpulse"
+version = "0.1.0"
+description = "CivicPulse: service analytics platform for Kshipra Jal Seva Limited, Ujjain (Release 1.0 foundation)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "pandas>=2.2,<3",
+    "duckdb>=1.0,<2",
+    "pandera>=0.24,<1",
+    "pyarrow>=15",
+    "PyYAML>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5"]
+dashboard = ["streamlit>=1.35"]  # Week 3+; not needed by the pipeline
+
+[project.scripts]
+civicpulse = "civicpulse.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
+ignore = ["E501"]  # line length is handled by `ruff format`; long SQL/message strings are fine
+
+[tool.ruff.format]
+quote-style = "double"
